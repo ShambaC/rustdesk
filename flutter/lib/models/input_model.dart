@@ -1473,6 +1473,7 @@ class InputModel {
       resetModifiers();
     }
     _relativeMouse.onEnterOrLeaveImage(enter);
+    if (enter) parent.target?.ffiModel.onPointerEnterImage();
     _flingTimer?.cancel();
     if (!isInputSourceFlutter) {
       bind.sessionEnterOrLeave(sessionId: sessionId, enter: enter);

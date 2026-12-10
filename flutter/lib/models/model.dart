@@ -1695,6 +1695,20 @@ class FfiModel with ChangeNotifier {
     return hidden;
   }
 
+  /// The hide edge is skipped while the pointer is outside the image, so a
+  /// pointer coming back over a hidden cursor arms relative mode here.
+  void onPointerEnterImage() {
+    final input = parent.target?.inputModel;
+    if (!_remoteCursorHidden ||
+        input == null ||
+        input.relativeMouseMode.value ||
+        !bind.sessionGetToggleOptionSync(
+            sessionId: sessionId, arg: kOptionAutoRelativeMouse)) {
+      return;
+    }
+    input.setRelativeMouseMode(true);
+  }
+
   handleCursorId(Map<String, dynamic> evt) {
     if (_onRemoteCursor('${evt['id']}')) return;
     cachedPeerData.lastCursorId = evt;
