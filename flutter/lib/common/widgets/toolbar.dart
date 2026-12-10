@@ -1398,6 +1398,16 @@ List<TToggleMenu> toolbarKeyboardToggles(FFI ffi) {
           }
         },
         child: Text(translate('Relative mouse mode'))));
+    // Relative mouse while a game hides the remote cursor, normal mouse when it shows it.
+    v.add(TToggleMenu(
+        value: bind.sessionGetToggleOptionSync(
+            sessionId: sessionId, arg: kOptionAutoRelativeMouse),
+        onChanged: (value) {
+          if (value == null) return;
+          bind.sessionToggleOption(
+              sessionId: sessionId, value: kOptionAutoRelativeMouse);
+        },
+        child: Text(translate('Auto relative mouse mode'))));
   }
 
   // reverse mouse wheel

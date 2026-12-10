@@ -1661,12 +1661,42 @@ class FfiModel with ChangeNotifier {
   }
 
   updateLastCursorId(Map<String, dynamic> evt) {
+    if (evt['id'] == _kHiddenCursorId) return;
     // int.parse(evt['id']) may cause FormatException
     // Unhandled Exception: FormatException: Positive input exceeds the limit of integer 18446744071749110741
     parent.target?.cursorModel.id = evt['id'];
   }
 
+  // The id a host sends when its cursor is hidden (u64::MAX), e.g. a game in camera mode.
+  static const _kHiddenCursorId = '18446744073709551615';
+  bool _remoteCursorHidden = false;
+
+  /// True for the hidden-cursor id, which is never shown: the last shape stays.
+  /// With auto relative mouse on, the cursor hiding turns relative mouse mode on and showing
+  /// again turns it off. Only the change acts, so leaving with the exit shortcut sticks until the
+  /// cursor next hides, and it never engages while the pointer is outside the remote image.
+  bool _onRemoteCursor(String id) {
+    final hidden = id == _kHiddenCursorId;
+    if (hidden == _remoteCursorHidden) return hidden;
+    _remoteCursorHidden = hidden;
+    final input = parent.target?.inputModel;
+    if (input == null ||
+        !bind.sessionGetToggleOptionSync(
+            sessionId: sessionId, arg: kOptionAutoRelativeMouse)) {
+      return hidden;
+    }
+    if (hidden) {
+      if (input.pointerInsideImage && !input.relativeMouseMode.value) {
+        input.setRelativeMouseMode(true);
+      }
+    } else if (input.relativeMouseMode.value) {
+      input.setRelativeMouseMode(false);
+    }
+    return hidden;
+  }
+
   handleCursorId(Map<String, dynamic> evt) {
+    if (_onRemoteCursor('${evt['id']}')) return;
     cachedPeerData.lastCursorId = evt;
     parent.target?.cursorModel.updateCursorId(evt);
   }
@@ -1674,6 +1704,7 @@ class FfiModel with ChangeNotifier {
   /// A shape arriving is the shape in use, as a cursor_id is.
   handleCursorData(String id, int hotx, int hoty, int width, int height,
       Uint8List colors) async {
+    if (_onRemoteCursor(id)) return;
     // The replay selects this last, whatever the order the shapes are replayed in.
     cachedPeerData.lastCursorId = {'id': id};
     parent.target?.cursorModel.id = id;
