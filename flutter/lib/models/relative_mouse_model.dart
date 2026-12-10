@@ -537,7 +537,8 @@ class RelativeMouseModel {
     // On Linux, we don't have clip_cursor, so if the cursor moves too fast
     // it may escape the window before _recenterIfNearEdge can catch it.
     // Check now and recenter immediately if needed.
-    if (isLinux) {
+    // Windows too: the clip alone has let fast flicks out of the window.
+    if (isLinux || isWindows) {
       _recenterIfNearEdgeLinux(localPosition);
     }
 
@@ -567,6 +568,11 @@ class RelativeMouseModel {
     final nearBottom = localPosition.dy > size.height - edgeThreshold;
 
     if (nearLeft || nearRight || nearTop || nearBottom) {
+      // The OS may have dropped the clip; re-apply it.
+      if (isWindows) {
+        updatePointerLockCenter().then((_) => _recenterMouse());
+        return;
+      }
       _recenterMouse();
     }
   }
