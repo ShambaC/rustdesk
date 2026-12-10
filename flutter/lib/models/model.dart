@@ -1661,23 +1661,22 @@ class FfiModel with ChangeNotifier {
   }
 
   updateLastCursorId(Map<String, dynamic> evt) {
-    if (evt['id'] == _kHiddenCursorId) return;
     // int.parse(evt['id']) may cause FormatException
     // Unhandled Exception: FormatException: Positive input exceeds the limit of integer 18446744071749110741
     parent.target?.cursorModel.id = evt['id'];
   }
 
-  // The id a host sends when its cursor is hidden (u64::MAX), e.g. a game in camera mode.
-  static const _kHiddenCursorId = '18446744073709551615';
+  // The id of a hidden host cursor, e.g. a game in camera mode. Hosts send it as a 1x1
+  // transparent shape and rename it after its content, so the id is learned from that shape.
+  String? _hiddenCursorId;
   bool _remoteCursorHidden = false;
 
-  /// True for the hidden-cursor id, which is never shown: the last shape stays.
   /// With auto relative mouse on, the cursor hiding turns relative mouse mode on and showing
   /// again turns it off. Only the change acts, so leaving with the exit shortcut sticks until the
   /// cursor next hides.
-  bool _onRemoteCursor(String id) {
-    final hidden = id == _kHiddenCursorId;
-    if (hidden == _remoteCursorHidden) return hidden;
+  void _onRemoteCursor(String id) {
+    final hidden = id == _hiddenCursorId;
+    if (hidden == _remoteCursorHidden) return;
     _remoteCursorHidden = hidden;
     final input = parent.target?.inputModel;
     final auto = input != null &&
@@ -1686,7 +1685,7 @@ class FfiModel with ChangeNotifier {
     _autoRelTrace('cursor ${hidden ? "hidden" : "shown"}, auto $auto, '
         'inside ${input?.pointerInsideImage}, '
         'relative ${input?.relativeMouseMode.value}');
-    if (!auto) return hidden;
+    if (!auto) return;
     if (hidden) {
       // Moves and clicks only reach relative mode over the image, so it may arm anywhere.
       if (!input.relativeMouseMode.value) {
@@ -1699,7 +1698,6 @@ class FfiModel with ChangeNotifier {
     } else if (input.relativeMouseMode.value) {
       input.setRelativeMouseMode(false);
     }
-    return hidden;
   }
 
   // shortcut: temporary diagnostics in RustDesk_local.toml, remove once auto relative mouse is confirmed.
@@ -1712,23 +1710,8 @@ class FfiModel with ChangeNotifier {
         key: 'auto-rel-trace', value: _autoRelTraceLines.join(' | '));
   }
 
-  /// The hide edge is skipped while the pointer is outside the image, so a
-  /// pointer coming back over a hidden cursor arms relative mode here.
-  void onPointerEnterImage() {
-    final input = parent.target?.inputModel;
-    if (!_remoteCursorHidden ||
-        input == null ||
-        input.relativeMouseMode.value ||
-        !bind.sessionGetToggleOptionSync(
-            sessionId: sessionId, arg: kOptionAutoRelativeMouse)) {
-      return;
-    }
-    _autoRelTrace('enter over hidden cursor, enable returned '
-        '${input.setRelativeMouseMode(true)}');
-  }
-
   handleCursorId(Map<String, dynamic> evt) {
-    if (_onRemoteCursor('${evt['id']}')) return;
+    _onRemoteCursor('${evt['id']}');
     cachedPeerData.lastCursorId = evt;
     parent.target?.cursorModel.updateCursorId(evt);
   }
@@ -1736,7 +1719,10 @@ class FfiModel with ChangeNotifier {
   /// A shape arriving is the shape in use, as a cursor_id is.
   handleCursorData(String id, int hotx, int hoty, int width, int height,
       Uint8List colors) async {
-    if (_onRemoteCursor(id)) return;
+    if (width == 1 && height == 1 && colors.every((c) => c == 0)) {
+      _hiddenCursorId = id;
+    }
+    _onRemoteCursor(id);
     // The replay selects this last, whatever the order the shapes are replayed in.
     cachedPeerData.lastCursorId = {'id': id};
     parent.target?.cursorModel.id = id;
