@@ -1674,25 +1674,42 @@ class FfiModel with ChangeNotifier {
   /// True for the hidden-cursor id, which is never shown: the last shape stays.
   /// With auto relative mouse on, the cursor hiding turns relative mouse mode on and showing
   /// again turns it off. Only the change acts, so leaving with the exit shortcut sticks until the
-  /// cursor next hides, and it never engages while the pointer is outside the remote image.
+  /// cursor next hides.
   bool _onRemoteCursor(String id) {
     final hidden = id == _kHiddenCursorId;
     if (hidden == _remoteCursorHidden) return hidden;
     _remoteCursorHidden = hidden;
     final input = parent.target?.inputModel;
-    if (input == null ||
-        !bind.sessionGetToggleOptionSync(
-            sessionId: sessionId, arg: kOptionAutoRelativeMouse)) {
-      return hidden;
-    }
+    final auto = input != null &&
+        bind.sessionGetToggleOptionSync(
+            sessionId: sessionId, arg: kOptionAutoRelativeMouse);
+    _autoRelTrace('cursor ${hidden ? "hidden" : "shown"}, auto $auto, '
+        'inside ${input?.pointerInsideImage}, '
+        'relative ${input?.relativeMouseMode.value}');
+    if (!auto) return hidden;
     if (hidden) {
-      if (input.pointerInsideImage && !input.relativeMouseMode.value) {
-        input.setRelativeMouseMode(true);
+      // Moves and clicks only reach relative mode over the image, so it may arm anywhere.
+      if (!input.relativeMouseMode.value) {
+        final ok = input.setRelativeMouseMode(true);
+        _autoRelTrace('enable returned $ok');
+        Future.delayed(const Duration(seconds: 1), () {
+          _autoRelTrace('1s later relative ${input.relativeMouseMode.value}');
+        });
       }
     } else if (input.relativeMouseMode.value) {
       input.setRelativeMouseMode(false);
     }
     return hidden;
+  }
+
+  // shortcut: temporary diagnostics in RustDesk_local.toml, remove once auto relative mouse is confirmed.
+  final List<String> _autoRelTraceLines = [];
+  void _autoRelTrace(String line) {
+    final t = DateTime.now().toIso8601String().substring(11, 23);
+    _autoRelTraceLines.add('$t $line');
+    if (_autoRelTraceLines.length > 20) _autoRelTraceLines.removeAt(0);
+    bind.mainSetLocalOption(
+        key: 'auto-rel-trace', value: _autoRelTraceLines.join(' | '));
   }
 
   /// The hide edge is skipped while the pointer is outside the image, so a
@@ -1706,7 +1723,8 @@ class FfiModel with ChangeNotifier {
             sessionId: sessionId, arg: kOptionAutoRelativeMouse)) {
       return;
     }
-    input.setRelativeMouseMode(true);
+    _autoRelTrace('enter over hidden cursor, enable returned '
+        '${input.setRelativeMouseMode(true)}');
   }
 
   handleCursorId(Map<String, dynamic> evt) {
