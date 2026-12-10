@@ -169,48 +169,7 @@ pub fn set_cursor_pos(x: i32, y: i32) -> bool {
             log::warn!("SetCursorPos failed: x={}, y={}, error_code={}", x, y, err);
             return false;
         }
-        hbb_common::throttled_log!(
-            std::time::Duration::from_secs(1),
-            info,
-            "relative mouse recenter to ({}, {}); {}",
-            x,
-            y,
-            pointer_lock_state()
-        );
         true
-    }
-}
-
-// Relative-mouse diagnostics: where Windows really has the window, the clip and the cursor.
-fn pointer_lock_state() -> String {
-    use winapi::um::winuser::{
-        ClientToScreen, GetClientRect, GetClipCursor, GetCursorPos, GetDpiForWindow,
-        GetForegroundWindow,
-    };
-    unsafe {
-        let hwnd = GetForegroundWindow();
-        let mut client: RECT = std::mem::zeroed();
-        let mut origin = POINT { x: 0, y: 0 };
-        GetClientRect(hwnd, &mut client);
-        ClientToScreen(hwnd, &mut origin);
-        let mut clip: RECT = std::mem::zeroed();
-        GetClipCursor(&mut clip);
-        let mut cur = POINT { x: 0, y: 0 };
-        GetCursorPos(&mut cur);
-        format!(
-            "foreground client ({}, {}) {}x{} dpi {}, clip ({}, {})-({}, {}), cursor ({}, {})",
-            origin.x,
-            origin.y,
-            client.right,
-            client.bottom,
-            GetDpiForWindow(hwnd),
-            clip.left,
-            clip.top,
-            clip.right,
-            clip.bottom,
-            cur.x,
-            cur.y
-        )
     }
 }
 
@@ -234,13 +193,6 @@ pub fn clip_cursor(rect: Option<(i32, i32, i32, i32)>) -> bool {
             log::warn!("ClipCursor failed: rect={:?}, error_code={}", rect, err);
             return false;
         }
-        hbb_common::throttled_log!(
-            std::time::Duration::from_secs(1),
-            info,
-            "relative mouse clip {:?}; {}",
-            rect,
-            pointer_lock_state()
-        );
         true
     }
 }

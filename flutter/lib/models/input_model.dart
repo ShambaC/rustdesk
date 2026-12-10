@@ -504,7 +504,6 @@ class InputModel {
 
   /// Check if the connected server supports relative mouse mode.
   bool get isRelativeMouseModeSupported => _relativeMouse.isSupported;
-  bool get pointerInsideImage => _pointerInsideImage;
 
   InputModel(this.parent) {
     initSideButtonChannel();
