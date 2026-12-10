@@ -26,3 +26,14 @@ client_start() { # $1 = client dir, $2 = log tag
 }
 client_stop() { pkill -x rustdesk || true; sleep 3; }
 hostshot() { DISPLAY=:1 import -window root "$W/out/$1.png" && echo "hostshot $1"; }
+seed_client_config() {
+  mkdir -p $HOME/.config/rustdesk/peers
+  printf "[options]\ncustom-rendezvous-server = '127.0.0.1'\n" > $HOME/.config/rustdesk/RustDesk2.toml
+  printf "lock_after_session_end = true\n\n[options]\nauto-login = 'Y'\nos-password = '%s'\n" "$OSPW" > $HOME/.config/rustdesk/peers/127.0.0.1.toml
+}
+vm_rd_setup() {
+  vm "rustdesk --option custom-rendezvous-server 127.0.0.1; rustdesk --option direct-server Y; rustdesk --option allow-drm-capture Y; rustdesk --password $RDPW"
+  sleep 2
+  vm 'systemctl restart rustdesk; sleep 8; systemctl is-active rustdesk; ss -ltnp | grep 21118; grep -E "direct-server|drm|rendezvous" /root/.config/rustdesk/RustDesk2.toml'
+}
+reboot_to_gdm() { vm 'systemctl reboot' || true; sleep 25; wait_ssh; sleep 50; vm_state; }
