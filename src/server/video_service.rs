@@ -1032,9 +1032,10 @@ fn run(vs: VideoService) -> ResultType<()> {
         hbb_common::throttled_log!(
             Duration::from_secs(10),
             info,
-            "video loop {}: target {:.0} fps, iteration {:?}, fetch wait {:?}, codec {:?}, gdi {}",
+            "video loop {}: target {:.0} fps (hw encoder hint {}), iteration {:?}, fetch wait {:?}, codec {:?}, gdi {}",
             display_idx,
             1. / spf.as_secs_f32(),
+            scrap::codec::HW_ENCODER_FPS.load(std::sync::atomic::Ordering::Relaxed),
             elapsed,
             wait_begin.elapsed(),
             codec_format,
