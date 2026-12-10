@@ -1026,6 +1026,20 @@ fn run(vs: VideoService) -> ResultType<()> {
         DISPLAY_CONN_IDS.lock().unwrap().remove(&display_idx);
 
         let elapsed = now.elapsed();
+        // One line per 10s; its (xN) count over 10 is the loop rate, to tell a slow capture or
+        // encode (elapsed near spf) from a send stall (fetch wait) when the frame rate drops.
+        #[cfg(windows)]
+        hbb_common::throttled_log!(
+            Duration::from_secs(10),
+            info,
+            "video loop {}: target {:.0} fps, iteration {:?}, fetch wait {:?}, codec {:?}, gdi {}",
+            display_idx,
+            1. / spf.as_secs_f32(),
+            elapsed,
+            wait_begin.elapsed(),
+            codec_format,
+            c.is_gdi()
+        );
         // may need to enable frame(timeout)
         log::trace!("{:?} {:?}", time::Instant::now(), elapsed);
         if elapsed < spf {
