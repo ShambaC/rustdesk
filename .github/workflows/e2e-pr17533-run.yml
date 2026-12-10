@@ -1,0 +1,81 @@
+# Throwaway: PR #17533 window frame e2e on Windows and macOS controllers.
+# The first line of e2e/pr17533/RUN is the id of the build run whose packages are tested.
+name: PR 17533 window frame e2e
+
+on:
+  push:
+    branches: [e2e/pr17533-window-size]
+    paths: [e2e/pr17533/RUN]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, pr]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: e2e/pr17533
+
+      - id: build
+        shell: bash
+        run: echo "run=$(head -n 1 e2e/pr17533/RUN | tr -d '\r')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rustdesk-windows-x86_64-${{ matrix.variant }}
+          path: ${{ runner.temp }}/rd
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Run the rounds
+        run: powershell -ExecutionPolicy Bypass -File e2e/pr17533/windows.ps1 -Exe "$env:RUNNER_TEMP\rd\rustdesk.exe" -Out "$env:RUNNER_TEMP\out" -Variant ${{ matrix.variant }}
+
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-${{ matrix.variant }}
+          path: ${{ runner.temp }}/out
+
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, pr]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: e2e/pr17533
+
+      - id: build
+        run: echo "run=$(head -n 1 e2e/pr17533/RUN)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rustdesk-macos-aarch64-${{ matrix.variant }}
+          path: ${{ runner.temp }}/rd
+          run-id: ${{ steps.build.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Unpack RustDesk
+        run: cd "$RUNNER_TEMP/rd" && ditto -x -k RustDesk.app.zip .
+
+      - name: Run the rounds
+        run: bash e2e/pr17533/macos.sh "$RUNNER_TEMP/rd/RustDesk.app" "$RUNNER_TEMP/out" ${{ matrix.variant }}
+
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-${{ matrix.variant }}
+          path: ${{ runner.temp }}/out
