@@ -107,6 +107,9 @@ impl Capturer {
         };
         let device = ComPtr(device);
         let context = ComPtr(context);
+        if res.is_ok() {
+            raise_gpu_priority(device.0);
+        }
 
         if res.is_err() {
             gdi_capturer = display.create_gdi();
@@ -1054,4 +1057,66 @@ struct Rotate {
     video_processor_enum: ComPtr<ID3D11VideoProcessorEnumerator>,
     video_processor: ComPtr<ID3D11VideoProcessor>,
     texture: (ComPtr<ID3D11Texture2D>, bool),
+}
+
+// A GPU-bound game starves desktop duplication and the encoder of GPU time, so the stream drops to
+// a fraction of the game's frame rate. Raise this process's GPU scheduling priority as Sunshine and
+// OBS do. HIGH, not REALTIME: REALTIME is known to freeze NVIDIA drivers with hardware-accelerated
+// GPU scheduling. Both calls fail soft; positive thread priorities need SeIncreaseBasePriorityPrivilege,
+// which the installed service (SYSTEM) has.
+fn raise_gpu_priority(device: *mut ID3D11Device) {
+    use winapi::um::{
+        handleapi::CloseHandle,
+        libloaderapi::{GetModuleHandleA, GetProcAddress},
+        processthreadsapi::{GetCurrentProcess, OpenProcessToken},
+        securitybaseapi::AdjustTokenPrivileges,
+        winbase::LookupPrivilegeValueA,
+        winnt::{HANDLE, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES},
+    };
+    const D3DKMT_SCHEDULINGPRIORITYCLASS_HIGH: i32 = 4;
+    static PROCESS_PRIORITY: std::sync::Once = std::sync::Once::new();
+    PROCESS_PRIORITY.call_once(|| unsafe {
+        let mut token: HANDLE = ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) != 0 {
+            let mut tp: TOKEN_PRIVILEGES = mem::zeroed();
+            tp.PrivilegeCount = 1;
+            tp.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+            if LookupPrivilegeValueA(
+                ptr::null(),
+                b"SeIncreaseBasePriorityPrivilege\0".as_ptr() as _,
+                &mut tp.Privileges[0].Luid,
+            ) != 0
+            {
+                AdjustTokenPrivileges(token, FALSE, &mut tp, 0, ptr::null_mut(), ptr::null_mut());
+            }
+            CloseHandle(token);
+        }
+        let gdi32 = GetModuleHandleA(b"gdi32.dll\0".as_ptr() as _);
+        if gdi32.is_null() {
+            return;
+        }
+        let f = GetProcAddress(gdi32, b"D3DKMTSetProcessSchedulingPriorityClass\0".as_ptr() as _);
+        if f.is_null() {
+            return;
+        }
+        type SetProcessSchedulingPriorityClass = unsafe extern "system" fn(HANDLE, i32) -> i32;
+        let set: SetProcessSchedulingPriorityClass = mem::transmute(f);
+        let status = set(GetCurrentProcess(), D3DKMT_SCHEDULINGPRIORITYCLASS_HIGH);
+        hbb_common::log::info!("GPU scheduling priority class HIGH, status: {status:#x}");
+    });
+    unsafe {
+        let mut dxgi_device: *mut IDXGIDevice = ptr::null_mut();
+        (*device).QueryInterface(
+            &IID_IDXGIDevice,
+            &mut dxgi_device as *mut *mut _ as *mut *mut _,
+        );
+        if dxgi_device.is_null() {
+            return;
+        }
+        let dxgi_device = ComPtr(dxgi_device);
+        let hr = (*dxgi_device.0).SetGPUThreadPriority(7);
+        if hr != S_OK {
+            hbb_common::log::warn!("SetGPUThreadPriority(7) failed: {hr:#x}");
+        }
+    }
 }
