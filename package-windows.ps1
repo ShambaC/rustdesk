@@ -6,6 +6,8 @@ Set-Location $PSScriptRoot
 $env:Path = "C:\flutter\bin;C:\LLVM15\bin;" + ((($env:Path -split ';') | Where-Object { $_ -notmatch 'mingw64' }) -join ';')
 $env:LIBCLANG_PATH = 'C:\LLVM15\bin'; $env:CLANG_PATH = 'C:\LLVM15\bin\clang.exe'; $env:VCPKG_ROOT = 'C:\vcpkg'
 
+# build.rs writes BUILD_DATE (Settings > About) only when it reruns; touch it so every pack is stamped.
+(Get-Item build.rs).LastWriteTime = Get-Date
 python build.py --portable --flutter --skip-portable-pack --hwcodec --vram
 if ($LASTEXITCODE) { throw 'build failed' }
 git checkout -- flutter/pubspec.lock  # flutter build rewrites it
