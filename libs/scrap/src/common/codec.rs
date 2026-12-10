@@ -46,6 +46,9 @@ lazy_static::lazy_static! {
 }
 
 pub const ENCODE_NEED_SWITCH: &'static str = "ENCODE_NEED_SWITCH";
+// Frame rate a new hardware encoder is told to expect. NVENC/AMF/QSV budget bits per frame
+// from it, so a hint of 30 makes a 60 FPS stream use twice the target bitrate.
+pub static HW_ENCODER_FPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(30);
 
 #[derive(Debug, Clone)]
 pub enum EncoderCfg {

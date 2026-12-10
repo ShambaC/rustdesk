@@ -80,7 +80,8 @@ impl EncoderApi for HwRamEncoder {
                     pixfmt: DEFAULT_PIXFMT,
                     align: HW_STRIDE_ALIGN as _,
                     kbs: bitrate as i32,
-                    fps: DEFAULT_FPS,
+                    fps: crate::codec::HW_ENCODER_FPS
+                        .load(std::sync::atomic::Ordering::Relaxed) as _,
                     gop,
                     quality: DEFAULT_HW_QUALITY,
                     rc,

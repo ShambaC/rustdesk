@@ -657,6 +657,10 @@ fn run(vs: VideoService) -> ResultType<()> {
         &Config::get_option("allow-auto-record-incoming"),
     );
     let client_record = video_qos.record();
+    scrap::codec::HW_ENCODER_FPS.store(
+        video_qos.highest_fps(),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     drop(video_qos);
     let (mut encoder, encoder_cfg, codec_format, use_i444, recorder) = match setup_encoder(
         &c,

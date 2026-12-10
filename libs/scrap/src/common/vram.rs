@@ -75,7 +75,9 @@ impl EncoderApi for VRamEncoder {
                         width: config.width as _,
                         height: config.height as _,
                         kbitrate: bitrate as _,
-                        framerate: 30,
+                        framerate: crate::codec::HW_ENCODER_FPS
+                            .load(std::sync::atomic::Ordering::Relaxed)
+                            as _,
                         gop,
                     },
                 };
