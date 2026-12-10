@@ -1,0 +1,28 @@
+# Sourced by every cmd/*.sh. Throwaway credentials only: logs and this branch are public.
+W=$HOME/w
+OSPW=e2epass1
+RDPW=e2eRDpw7
+SSHO="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -i $W/vmkey"
+vm() { ssh $SSHO -p 2222 root@127.0.0.1 "$@"; }
+vmcp() { scp $SSHO -P 2222 "$@"; }
+mon() { echo "$*" | socat - UNIX-CONNECT:$W/mon.sock >/dev/null; }
+shot() { mon "screendump $W/tmp.ppm"; sleep 2; convert $W/tmp.ppm "$W/out/$1.png" && echo "shot $1"; }
+typestr() { local s=$1 i; for ((i=0; i<${#s}; i++)); do mon "sendkey ${s:i:1}"; sleep 0.15; done; }
+wait_ssh() { for i in $(seq 1 90); do vm true 2>/dev/null && return 0; sleep 5; done; echo "ssh timeout"; return 1; }
+vm_state() {
+  vm 'loginctl list-sessions --no-legend; for s in $(loginctl list-sessions --no-legend | awk "{print \$1}"); do echo "-- $s"; loginctl show-session $s -p Name -p Class -p Type -p State -p Active -p LockedHint; done'
+}
+collect_logs() { # $1 = tag
+  vm "tar czf /tmp/logs.tgz /root/.local/share/logs/RustDesk /home/alice/.local/share/logs/RustDesk /var/lib/gdm*/.local/share/logs/RustDesk /var/log/rustdesk* 2>/dev/null; journalctl -u rustdesk --no-pager -o short-precise > /tmp/rustdesk-journal.log 2>&1; true"
+  mkdir -p "$W/out/logs-$1"
+  vmcp root@127.0.0.1:/tmp/logs.tgz "$W/out/logs-$1/server-logs.tgz" || true
+  vmcp root@127.0.0.1:/tmp/rustdesk-journal.log "$W/out/logs-$1/" || true
+  vmcp root@127.0.0.1:/root/kbd.log "$W/out/logs-$1/" 2>/dev/null || true
+  cp -r $HOME/.local/share/logs/RustDesk "$W/out/logs-$1/client" 2>/dev/null || true
+}
+kbd_rec_start() { vm 'systemctl stop kbdrec 2>/dev/null; rm -f /root/kbd.log; systemd-run --unit=kbdrec -p StandardOutput=file:/root/kbd.log -p StandardError=file:/root/kbd.log stdbuf -oL libinput debug-events --show-keycodes >/dev/null'; }
+client_start() { # $1 = client dir, $2 = log tag
+  ( cd "$1/usr/share/rustdesk" && DISPLAY=:1 LIBGL_ALWAYS_SOFTWARE=1 setsid ./rustdesk --connect 127.0.0.1 --password "$RDPW" > "$W/out/client-$2.log" 2>&1 < /dev/null & )
+}
+client_stop() { pkill -x rustdesk || true; sleep 3; }
+hostshot() { DISPLAY=:1 import -window root "$W/out/$1.png" && echo "hostshot $1"; }
